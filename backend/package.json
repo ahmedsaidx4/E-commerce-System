@@ -1,5 +1,5 @@
 {
-  "name": "Booking-System",
+  "name": "e-commerce-system-api",
   "version": "1.0.0",
   "description": "",
   "main": "src/server.js",
@@ -7,6 +7,8 @@
     "run:dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "run:pro": "node src/server.js",
+    "seed:admin": "node src/scripts/seedAdmin.js",
+    "migrate:carts": "node src/scripts/migrateCarts.js",
     "test": "jest --runInBand"
   },
   "keywords": [],
@@ -16,13 +18,11 @@
   "dependencies": {
     "@dotenvx/dotenvx": "^2.26.1",
     "bcrypt": "^6.0.0",
-    "cloudflared": "^0.7.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
-    "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "joi": "^18.2.9",
     "jsonwebtoken": "^9.0.3",
@@ -31,13 +31,12 @@
     "morgan": "^1.12.1",
     "multer": "^2.4.0",
     "nodemailer": "^10.0.10",
-    "nodemon": "^3.1.14",
     "slugify": "^1.6.9",
-    "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "jest": "^30.5.2",
-    "supertest": "^7.3.0"
+    "supertest": "^7.3.0",
+    "nodemon": "^3.1.14"
   }
 }

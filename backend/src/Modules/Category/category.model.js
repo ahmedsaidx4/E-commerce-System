@@ -8,11 +8,13 @@ const categorySchema = new mongoose.Schema(
       unique: [true, " category must be unique"],
       minLength: 3,
       maxLength: 32,
+      trim: true,
     },
     slug: {
       type: String,
       unique: true,
       lowercase: true,
+      trim: true,
     },
     description: {
       type: String,

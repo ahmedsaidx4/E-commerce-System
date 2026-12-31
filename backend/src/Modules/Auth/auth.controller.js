@@ -79,7 +79,7 @@ const login = asyncWrapper(async (req, res, next) => {
   const { email, password } = req.body;
   const user = await User.findOne({ email: email }).exec();
   if (!user) {
-    return next(new appError("Email Not Found", 404, "FAIL"));
+    return next(new appError("Invalid email or password.", 401, "ERROR"));
   }
   if (user.accountStatus == "inActive") {
     return next(
@@ -136,6 +136,7 @@ const login = asyncWrapper(async (req, res, next) => {
     status: "success",
     data: {
       token,
+      expiresIn: 900,
       user: sanitizeUser(user),
     },
   });
@@ -289,6 +290,7 @@ const refresh = asyncWrapper(async (req, res, next) => {
     status: "success",
     data: {
       token: accessToken,
+      expiresIn: 900,
     },
   });
 });

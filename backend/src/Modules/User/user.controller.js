@@ -23,7 +23,8 @@ const profile = asyncWrapper(async (req, res, next) => {
 const editProfile = asyncWrapper(async (req, res, next) => {
   const userId = req.user.id;
   const user = await User.findByIdAndUpdate(userId, req.body, {
-    returnDocument: "after",
+    new: true,
+    runValidators: true,
   }).exec();
   if (!user) {
     return next(new appError("user not found", 404, "FAIL"));

@@ -6,5 +6,12 @@ const checkoutSchema = Joi.object({
     "string.min": "Shipping address must be at least 10 characters",
     "string.max": "Shipping address cannot exceed 300 characters",
   }),
-});
-module.exports = checkoutSchema;
+}).unknown(false);
+
+const orderStatusSchema = Joi.object({
+  orderStatus: Joi.string()
+    .valid("pending", "confirmed", "processing", "shipped", "delivered", "cancelled")
+    .required(),
+}).unknown(false);
+
+module.exports = { checkoutSchema, orderStatusSchema };

@@ -1,30 +1,31 @@
-const joi = require("joi");
+const Joi = require("joi");
 
-const registerSchema = joi.object({
-  first_name: joi.string().min(3).max(32).required(),
-  last_name: joi.string().min(3).max(32).required(),
-  email: joi.string().email().required(),
-  password: joi.string().min(6).max(32).required(),
-});
+const registerSchema = Joi.object({
+  first_name: Joi.string().trim().min(3).max(32).required(),
+  last_name: Joi.string().trim().min(3).max(32).required(),
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().min(8).max(72).required(),
+}).unknown(false);
 
-const loginSchema = joi.object({
-  email: joi.string().email().required(),
-  password: joi.string().min(6).max(32).required(),
-});
-const changePasswordSchema = joi.object({
-  currentPassword: joi.string().min(6).max(32).required(),
-  newPassword: joi.string().min(6).max(32).required(),
-  confirmPassword: joi.string().valid(joi.ref("newPassword")).required(),
-});
+const loginSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().min(1).max(72).required(),
+}).unknown(false);
 
-const forgotPasswordSchema = joi.object({
-  email: joi.string().email().required(),
-});
+const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().min(1).max(72).required(),
+  newPassword: Joi.string().min(8).max(72).required(),
+  confirmPassword: Joi.string().valid(Joi.ref("newPassword")).required(),
+}).unknown(false);
 
-const resetPasswordSchema = joi.object({
-  newPassword: joi.string().min(6).max(32).required(),
-  confirmPassword: joi.string().valid(joi.ref("newPassword")).required(),
-});
+const forgotPasswordSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().required(),
+}).unknown(false);
+
+const resetPasswordSchema = Joi.object({
+  newPassword: Joi.string().min(8).max(72).required(),
+  confirmPassword: Joi.string().valid(Joi.ref("newPassword")).required(),
+}).unknown(false);
 
 module.exports = {
   registerSchema,

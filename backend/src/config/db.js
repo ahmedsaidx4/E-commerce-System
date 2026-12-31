@@ -1,11 +1,11 @@
 const mongoose = require("mongoose");
-const dns = require("dns");
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
-const url = process.env.MONGO_URL;
 
 const connectDB = () => {
-  return mongoose.connect(url).then(() => {
-    console.log("Database Connected Successful");
+  if (!process.env.MONGO_URL) {
+    return Promise.reject(new Error("MONGO_URL is required."));
+  }
+  return mongoose.connect(process.env.MONGO_URL).then(() => {
+    console.log("Database connected successfully.");
   });
 };
 module.exports = connectDB;

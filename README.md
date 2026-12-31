@@ -23,15 +23,17 @@ This repository currently represents **V1 / MVP** and is still under development
 
 - Public product listing and single-product lookup.
 - Product search by name or description.
-- Category filtering, price-range filtering, field selection, sorting, and pagination for products.
+- Category filtering, price-range filtering, safe field selection and sorting, and pagination metadata for products.
 - Public listing of active categories with pagination.
 - Admin-only product and category creation, updates, and deletion.
+- Product images are supplied as validated HTTP or HTTPS URLs (up to 8 per product).
 - Slug generation for products and categories.
 - Category deactivation also deactivates products in that category.
 
 ### Cart
 
 - Authenticated users can view their cart.
+- One cart is maintained per user, with current product prices and a calculated subtotal in the API response.
 - Add products to a cart and increase the quantity of an existing item.
 - Update or remove cart items.
 - Active-product and available-stock checks when modifying a cart.
@@ -41,15 +43,17 @@ This repository currently represents **V1 / MVP** and is still under development
 - Authenticated checkout from the current cart using a shipping address.
 - Order snapshots containing product name, price, quantity, and item subtotal.
 - Subtotal, shipping fee, tax, discount, total, payment status, and order status fields.
-- Stock is decremented when an order is created.
+- Stock updates, order creation, and cart removal run in a MongoDB transaction.
 - The cart is cleared after successful order creation.
 - Authenticated users can list their orders and retrieve an individual order.
+- Administrators can list orders and move them through validated order-status transitions; cancellation restores stock.
 
 ### Administration and authorization
 
 - JWT-protected routes through bearer-token authentication.
 - Role checks for `Admin`, `Instructor`, and `User` roles.
 - Admin operations for listing administrators and users, retrieving a user, deleting users, changing account status, and promoting or removing an administrator role.
+- The first administrator is created with a one-time local seed command, not a public API route.
 
 ## Tech Stack
 
@@ -150,21 +154,29 @@ The server loads environment values from `backend/src/config/.env`. Create that 
 
 ```dotenv
 PORT=3000
+NODE_ENV=development
 MONGO_URL=your_mongodb_connection_string
 JWT_SECRET=your_access_token_secret
 JWT_REFRESH_SECRET=your_refresh_token_secret
+CLIENT_URL=http://localhost:5173
+API_URL=http://localhost:3000
+COOKIE_SAMESITE=lax
+COOKIE_SECURE=false
+CURRENCY=EGP
+SHIPPING_RATE=0.1
+TAX_AMOUNT=20
 USER_MAIL=your_mailbox@example.com
 USER_PASS=your_mail_provider_app_password
 ```
 
-The following variables are also supported by the implementation:
+Checkout stores the configured currency on each order. Shipping is calculated as `subtotal * SHIPPING_RATE`, and `TAX_AMOUNT` is a fixed amount. These are provisional MVP settings and can be changed in the local environment file.
 
 ```dotenv
-NODE_ENV=development
-CLIENT_URL=http://localhost:3000
-COOKIE_SAMESITE=lax
-COOKIE_SECURE=false
-COOKIE_DOMAIN=
+# Optional; only for the one-time first-admin seed command.
+ADMIN_FIRST_NAME=Store
+ADMIN_LAST_NAME=Admin
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=use_a_strong_password
 ```
 
 `USER_MAIL` and `USER_PASS` are needed for email verification and password-reset messages. `COOKIE_SAMESITE`, `COOKIE_SECURE`, and `COOKIE_DOMAIN` control refresh-cookie behavior. `CLIENT_URL` is used when building email links.
@@ -180,12 +192,22 @@ npm run run:dev
 Other scripts defined by the project are:
 
 ```bash
-npm start       # Starts through nodemon
+npm start       # Starts with Node.js
 npm run run:pro # Starts with Node.js
 npm test        # Runs Jest in-band
+npm run seed:admin # Creates the first administrator once
+npm run migrate:carts # Merges legacy duplicate carts and creates a unique index
 ```
 
-The server connects to MongoDB before listening on the configured port.
+The server validates its required environment variables before connecting to MongoDB. Checkout and order cancellation require MongoDB transactions, so use a replica set (MongoDB Atlas already provides this). The seed command refuses to run if an administrator or a user with the supplied email already exists.
+
+Before deploying this version to a database that already has user carts, stop the API and run `npm run migrate:carts` once. It merges duplicate carts by product and then creates the unique user-cart index.
+
+The API accepts product image URLs in `images`, for example `{"images":["https://cdn.example.com/item-front.webp"]}`. Local avatar upload remains separate.
+
+List endpoints accept `page` and `limit` (default 12, maximum 100). They return the selected records under `data` and a `pagination` object containing `page`, `limit`, `total`, `totalPages`, `hasNextPage`, and `hasPreviousPage`.
+
+The allowed frontend origins are the comma-separated values in `CLIENT_URL`. Browser requests that use the refresh-token cookie must send credentials.
 
 ## Example Requests
 
@@ -233,7 +255,7 @@ Swagger is the detailed reference for all request and response schemas.
 Product catalog → Cart → Checkout → Order
 ```
 
-At checkout, the API reads the current cart, validates that each product is active and has sufficient stock, calculates the order totals, creates an order with `paymentStatus: "pending"`, decrements stock, and removes the user’s cart.
+At checkout, the API reads the current cart, validates that each product is active and has sufficient stock, calculates the order totals, creates an order with `paymentStatus: "pending"`, decrements stock, and removes the user’s cart in one MongoDB transaction. If any step fails, the transaction rolls back.
 
 There is currently no payment-provider integration or payment webhook flow. The payment fields are stored on the order model for the current MVP flow.
 
@@ -246,10 +268,9 @@ The current implementation covers the core account, catalog, cart, checkout, and
 ## Known Limitations and Planned Improvements
 
 - Payment-provider integration and payment webhooks are not implemented yet.
-- Checkout does not currently use a database transaction across order creation, stock updates, and cart deletion.
-- Advanced idempotency and concurrency handling for checkout and stock updates are planned.
-- Order-management operations beyond user order retrieval are not currently exposed.
-- The automated test suite is configured in `package.json`, but no test files are currently present in the repository.
+- Payment-provider integration and payment webhooks are not implemented.
+- Product image files are not uploaded by this API; the client or admin supplies externally hosted image URLs.
+- Checkout idempotency keys are not implemented, so clients should avoid retrying a checkout blindly after a network timeout.
 
 ## Roadmap
 

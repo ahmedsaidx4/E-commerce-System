@@ -1,4 +1,7 @@
 const AdminService = require('./admin.service')
+const OrderController = require("../Orders/order.controller");
+const ProductController = require("../Products/product.controller");
+const CategoryController = require("../Category/category.controller");
 
 
 const addAdmin = async (req, res, next) => {
@@ -46,4 +49,8 @@ module.exports = {
   getAllUsers,
   getSingleUsers,
   updateUserStatus,
+  getAllOrders: OrderController.getAllOrders,
+  updateOrderStatus: OrderController.updateOrderStatus,
+  getAllProducts: ProductController.getAdminProducts,
+  getAllCategories: CategoryController.getAdminCategories,
 };

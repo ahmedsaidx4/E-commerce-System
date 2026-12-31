@@ -6,7 +6,7 @@ const parseBoolean = (value, fallback) => {
 };
 
 const refreshCookieOptions = () => {
-  const sameSite = process.env.COOKIE_SAMESITE || (isProduction ? "none" : "lax");
+  const sameSite = String(process.env.COOKIE_SAMESITE || (isProduction ? "none" : "lax")).toLowerCase();
   const secure = parseBoolean(process.env.COOKIE_SECURE, isProduction);
 
   return {

@@ -6,6 +6,26 @@ const allowTo = require("../../Middleware/allowTo");
 const roleState = require("../../utils/roleState");
 const validate = require("../../Middleware/validate");
 const { updateUserStatusSchema } = require("./admin.validation");
+const { orderStatusSchema } = require("../Orders/order.validate");
+
+router
+  .route("/products")
+  .get(verifyToken, allowTo(roleState.Admin), controller.getAllProducts);
+router
+  .route("/categories")
+  .get(verifyToken, allowTo(roleState.Admin), controller.getAllCategories);
+
+router
+  .route("/orders")
+  .get(verifyToken, allowTo(roleState.Admin), controller.getAllOrders);
+router
+  .route("/orders/:orderId/status")
+  .patch(
+    verifyToken,
+    allowTo(roleState.Admin),
+    validate(orderStatusSchema),
+    controller.updateOrderStatus,
+  );
 
 router
   .route("/getAllAdmin")
@@ -38,7 +58,12 @@ router
   .post(verifyToken, allowTo(roleState.Admin), controller.deleteAdmin);
 router
   .route("/updateUserStatus/:userId")
-  .post(verifyToken, allowTo(roleState.Admin), controller.updateUserStatus);
+  .post(
+    verifyToken,
+    allowTo(roleState.Admin),
+    validate(updateUserStatusSchema),
+    controller.updateUserStatus,
+  );
 router
   .route("/users/:userId/status")
   .patch(

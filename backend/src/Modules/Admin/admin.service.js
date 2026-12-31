@@ -1,113 +1,114 @@
+const mongoose = require("mongoose");
 const User = require("../User/user.model");
+const Cart = require("../Cart/cart.model");
+const Order = require("../Orders/order.model");
+const RefreshSession = require("../RefreshSession/refreshSession.model");
 const asyncWrapper = require("../../Middleware/errorHandler");
 const appError = require("../../utils/appError");
 const roleState = require("../../utils/roleState");
 const { sanitizeUser, sanitizeUsers } = require("../../utils/sanitizeUser");
+const { parsePagination, sendPaged } = require("../../utils/pagination");
 
 const addAdmin = asyncWrapper(async (req, res, next) => {
   const user = await User.findById(req.params.userId).exec();
-  if (!user) {
-    return next(new appError("Sorry, User Not Found", 404, "FAIL"));
+  if (!user) return next(new appError("User not found.", 404, "FAIL"));
+  if (user.role === roleState.Admin) {
+    return next(new appError("User is already an administrator.", 409, "FAIL"));
   }
-  if (user.role == roleState.Admin) {
-    return next(new appError("The user already Admin", 200, "FAIL"));
+  if (user.accountStatus !== "Active") {
+    return next(new appError("An inactive user cannot be promoted.", 400, "FAIL"));
   }
   user.role = roleState.Admin;
   await user.save();
-  res.status(200).json({
-    status: "success",
-    message: "The user has been added to admin group.",
-    data: {
-      user: sanitizeUser(user),
-    },
-  });
+  return res.status(200).json({ status: "success", data: { user: sanitizeUser(user) } });
 });
+
 const deleteAdmin = asyncWrapper(async (req, res, next) => {
   const user = await User.findById(req.params.userId).exec();
-  if (!user) {
-    return next(new appError("Sorry, User Not Found", 404, "FAIL"));
+  if (!user) return next(new appError("User not found.", 404, "FAIL"));
+  if (String(req.user.id) === String(user._id)) {
+    return next(new appError("You cannot remove your own administrator role.", 400, "FAIL"));
   }
-  if (toString(req.user.id) === toString(user._id)) {
-    return next(
-      new appError("can not remove you in admin group.", 400, "FAIL"),
-    );
+  if (user.role !== roleState.Admin) {
+    return next(new appError("User is not an administrator.", 409, "FAIL"));
   }
-  if (user.role === roleState.User) {
-    return next(new appError("The user already User", 400, "FAIL"));
+  if ((await User.countDocuments({ role: roleState.Admin })) <= 1) {
+    return next(new appError("The last administrator cannot be removed.", 409, "FAIL"));
   }
   user.role = roleState.User;
   await user.save();
-  res.status(200).json({
-    status: "success",
-    message: "The user has been added to user group.",
-    data: {
-      user: sanitizeUser(user),
-    },
-  });
+  return res.status(200).json({ status: "success", data: { user: sanitizeUser(user) } });
 });
 
-const getAllAdmin = asyncWrapper(async (req, res, next) => {
-  const admins = await User.find({ role: roleState.Admin }).exec();
-  return res
-    .status(200)
-    .json({ status: "success", data: { admins: sanitizeUsers(admins) } });
+const getAllAdmin = asyncWrapper(async (req, res) => {
+  const { page, limit, skip } = parsePagination(req.query);
+  const filter = { role: roleState.Admin };
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1 }).limit(limit).skip(skip).exec(),
+    User.countDocuments(filter),
+  ]);
+  return sendPaged(res, "admins", sanitizeUsers(users), page, limit, total);
 });
 
-//-------------------------------------User   route   ------------------------
-
-const getAllUsers = asyncWrapper(async (req, res, next) => {
-  const users = await User.find({});
-  return res
-    .status(200)
-    .json({ status: "success", data: { users: sanitizeUsers(users) } });
+const getAllUsers = asyncWrapper(async (req, res) => {
+  const { page, limit, skip } = parsePagination(req.query);
+  const filter = {};
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1 }).limit(limit).skip(skip).exec(),
+    User.countDocuments(filter),
+  ]);
+  return sendPaged(res, "users", sanitizeUsers(users), page, limit, total);
 });
+
 const getSingleUsers = asyncWrapper(async (req, res, next) => {
-  const user = await User.findById(req.params.userId);
-  if (!user) {
-    return next(new appError("User not found.", 404, "FAIL"));
-  }
-
-  return res
-    .status(200)
-    .json({ status: "success", data: { user: sanitizeUser(user) } });
+  const user = await User.findById(req.params.userId).exec();
+  if (!user) return next(new appError("User not found.", 404, "FAIL"));
+  return res.status(200).json({ status: "success", data: { user: sanitizeUser(user) } });
 });
 
 const deleteUser = asyncWrapper(async (req, res, next) => {
-  const user = await User.findByIdAndDelete(req.params.userId);
-  if (!user) {
-    return next(new appError("User not found.", 404, "FAIL"));
+  const user = await User.findById(req.params.userId).exec();
+  if (!user) return next(new appError("User not found.", 404, "FAIL"));
+  if (user.role === roleState.Admin) {
+    return next(new appError("Remove administrator access before deleting the user.", 409, "FAIL"));
   }
-  return res
-    .status(200)
-    .json({ status: "success", message: "User deleted successfully." });
+  const orderCount = await Order.countDocuments({ user: user._id });
+  if (orderCount > 0) {
+    return next(new appError("This user has order history. Deactivate the account to preserve order records.", 409, "FAIL"));
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await Cart.deleteMany({ user: user._id }, { session });
+      await RefreshSession.deleteMany({ userId: user._id }, { session });
+      await User.deleteOne({ _id: user._id }, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+  return res.status(200).json({ status: "success", data: { deleted: true } });
 });
 
 const updateUserStatus = asyncWrapper(async (req, res, next) => {
   const { accountStatus } = req.body;
-
-  const user = await User.findById(req.params.userId);
-  if (!user) {
-    return next(new appError("User not found.", 404, "FAIL"));
+  const user = await User.findById(req.params.userId).exec();
+  if (!user) return next(new appError("User not found.", 404, "FAIL"));
+  if (user.role === roleState.Admin && accountStatus === "inActive" && String(req.user.id) === String(user._id)) {
+    return next(new appError("You cannot deactivate your own administrator account.", 400, "FAIL"));
   }
-
   user.accountStatus = accountStatus;
   await user.save();
-
+  if (accountStatus === "inActive") {
+    await RefreshSession.updateMany(
+      { userId: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+  }
   return res.status(200).json({
     status: "success",
-    message: `Account ${accountStatus === "Active" ? "activated" : "deactivated"} successfully.`,
-    data: {
-      user: sanitizeUser(user),
-    },
+    data: { user: sanitizeUser(user) },
   });
 });
 
-module.exports = {
-  addAdmin,
-  deleteAdmin,
-  getAllAdmin,
-  deleteUser,
-  getAllUsers,
-  getSingleUsers,
-  updateUserStatus,
-};
+module.exports = { addAdmin, deleteAdmin, getAllAdmin, deleteUser, getAllUsers, getSingleUsers, updateUserStatus };
