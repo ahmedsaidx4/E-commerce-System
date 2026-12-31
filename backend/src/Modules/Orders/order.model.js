@@ -82,6 +82,15 @@ const orderSchema = new mongoose.Schema(
       min: [0, "Total cannot be negative"],
     },
 
+    currency: {
+      type: String,
+      required: true,
+      default: () => process.env.CURRENCY || "EGP",
+      uppercase: true,
+      minlength: 3,
+      maxlength: 3,
+    },
+
     paymentStatus: {
       type: String,
       enum: ["pending", "paid", "failed", "refunded"],
@@ -110,5 +119,8 @@ const orderSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ orderStatus: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Order", orderSchema);

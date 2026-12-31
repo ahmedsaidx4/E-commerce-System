@@ -5,6 +5,8 @@ const asyncWrapper = require("../../Middleware/errorHandler");
 const appError = require("../../utils/appError");
 const { sanitizeUser } = require("../../utils/sanitizeUser");
 const { clearRefreshCookieOptions } = require("../../utils/cookieOptions");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const profile = asyncWrapper(async (req, res, next) => {
   const userId = req.user.id;
@@ -22,11 +24,22 @@ const profile = asyncWrapper(async (req, res, next) => {
 
 const editProfile = asyncWrapper(async (req, res, next) => {
   const userId = req.user.id;
-  const user = await User.findByIdAndUpdate(userId, req.body, {
-    returnDocument: "after",
-  }).exec();
+  if (!req.file && !Object.keys(req.body).length) {
+    return next(new appError("Provide profile details or a new image.", 400, "FAIL"));
+  }
+  const user = await User.findById(userId).exec();
   if (!user) {
+    if (req.file) fs.unlink(req.file.path, () => {});
     return next(new appError("user not found", 404, "FAIL"));
+  }
+  const previousImage = user.image;
+  if (req.body.first_name !== undefined) user.first_name = req.body.first_name;
+  if (req.body.last_name !== undefined) user.last_name = req.body.last_name;
+  if (req.file) user.image = `/uploads/avatars/${req.file.filename}`;
+  await user.save();
+  if (req.file && previousImage?.startsWith("/uploads/avatars/")) {
+    const oldPath = path.join(__dirname, "../../", previousImage.replace(/^\//, ""));
+    if (oldPath !== req.file.path) fs.unlink(oldPath, () => {});
   }
   return res.status(200).json({
     status: "success",

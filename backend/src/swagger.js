@@ -78,9 +78,9 @@ const swaggerDefinition = {
             example: "Cotton short-sleeve T-shirt",
           },
           price: { type: "number", example: 299.99 },
-          compareAtPrice: { type: "string", nullable: true, example: "349.99" },
+          compareAtPrice: { type: "number", nullable: true, example: 349.99 },
           category: id,
-          images: { type: "string", nullable: true },
+          images: { type: "array", items: { type: "string", format: "uri" }, maxItems: 8 },
           stock: { type: "integer", example: 25 },
           sku: { type: "integer", nullable: true },
           isActive: { type: "boolean", example: true },
@@ -104,22 +104,22 @@ const swaggerDefinition = {
         type: "object",
         required: ["product", "quantity", "price"],
         properties: {
-          product: id,
+          product: { $ref: "#/components/schemas/Product" },
           quantity: { type: "integer", minimum: 1, example: 2 },
           price: { type: "number", minimum: 0, example: 299.99 },
+          subtotal: { type: "number", example: 599.98 },
         },
       },
       Cart: {
         type: "object",
         properties: {
-          _id: id,
-          user: id,
+          id: { type: "string", nullable: true },
           items: {
             type: "array",
             items: { $ref: "#/components/schemas/CartItem" },
           },
-          createdAt: { type: "string", format: "date-time" },
-          updatedAt: { type: "string", format: "date-time" },
+          itemCount: { type: "integer", example: 3 },
+          subtotal: { type: "number", example: 899.97 },
         },
       },
       OrderItem: {
@@ -144,9 +144,10 @@ const swaggerDefinition = {
           },
           subtotal: { type: "number", example: 599.98 },
           discount: { type: "number", example: 0 },
-          shippingFee: { type: "number", example: 59.998 },
+          shippingFee: { type: "number", example: 60 },
           tax: { type: "number", example: 20 },
-          total: { type: "number", example: 679.978 },
+          total: { type: "number", example: 679.98 },
+          currency: { type: "string", minLength: 3, maxLength: 3, example: "EGP" },
           paymentStatus: {
             type: "string",
             enum: ["pending", "paid", "failed", "refunded"],
@@ -177,7 +178,20 @@ const swaggerDefinition = {
           },
           count: { type: "integer", example: 1 },
           data: { type: "object", additionalProperties: true },
-          Code: { type: "integer", example: 400 },
+          pagination: { $ref: "#/components/schemas/Pagination" },
+          code: { type: "string", example: "VALIDATION_ERROR" },
+        },
+      },
+      Pagination: {
+        type: "object",
+        required: ["page", "limit", "total", "totalPages", "hasNextPage", "hasPreviousPage"],
+        properties: {
+          page: { type: "integer", example: 1 },
+          limit: { type: "integer", example: 12 },
+          total: { type: "integer", example: 30 },
+          totalPages: { type: "integer", example: 3 },
+          hasNextPage: { type: "boolean", example: true },
+          hasPreviousPage: { type: "boolean", example: false },
         },
       },
       AuthResponse: {
@@ -188,6 +202,7 @@ const swaggerDefinition = {
             type: "object",
             properties: {
               token: { type: "string" },
+              expiresIn: { type: "integer", example: 900 },
               user: { $ref: "#/components/schemas/User" },
             },
           },
@@ -195,33 +210,34 @@ const swaggerDefinition = {
       },
       Error: {
         type: "object",
-        required: ["status", "message"],
+        required: ["status", "code", "message"],
         properties: {
-          status: { type: "string", example: "FAIL" },
+          status: { type: "string", example: "fail" },
+          code: { type: "string", example: "NOT_FOUND" },
           message: { type: "string", example: "Product not found" },
-          Code: { type: "integer", example: 404 },
         },
       },
     },
     responses: {
       BadRequest: response("Invalid request", {
         status: "fail",
+        code: "VALIDATION_ERROR",
         message: "Invalid request",
       }),
       Unauthorized: response("Authentication is required or invalid", {
-        status: "ERROR",
-        message: "Invalid Token.",
-        Code: 401,
+        status: "fail",
+        code: "UNAUTHORIZED",
+        message: "Invalid or expired access token.",
       }),
       Forbidden: response("Authenticated user is not allowed", {
-        status: "FAIL",
-        message: "This Role Not Allowed",
-        Code: 401,
+        status: "fail",
+        code: "FORBIDDEN",
+        message: "This role is not allowed.",
       }),
       NotFound: response("Resource not found", {
-        status: "FAIL",
-        message: "Resource not found",
-        Code: 404,
+        status: "fail",
+        code: "NOT_FOUND",
+        message: "Resource not found.",
       }),
     },
   },
@@ -238,7 +254,7 @@ const swaggerDefinition = {
         tags: ["Authentication"],
         summary: "Register a user",
         description:
-          "Creates an account and sends an email verification message.",
+          "Creates and authenticates an account immediately, then sends an email verification message. Email verification is required before checkout, not before browsing or signing in.",
         requestBody: {
           required: true,
           content: {
@@ -253,8 +269,8 @@ const swaggerDefinition = {
                   password: {
                     type: "string",
                     format: "password",
-                    minLength: 6,
-                    maxLength: 32,
+                    minLength: 8,
+                    maxLength: 72,
                   },
                   image: { type: "string", format: "binary" },
                 },
@@ -263,7 +279,10 @@ const swaggerDefinition = {
           },
         },
         responses: {
-          201: response("Account created"),
+          201: {
+            description: "Account created and authenticated; email verification is still needed before checkout.",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } },
+          },
           400: { $ref: "#/components/responses/BadRequest" },
           409: response("Email already exists"),
         },
@@ -285,8 +304,7 @@ const swaggerDefinition = {
                   password: {
                     type: "string",
                     format: "password",
-                    minLength: 6,
-                    maxLength: 32,
+                    maxLength: 72,
                   },
                 },
               },
@@ -325,7 +343,7 @@ const swaggerDefinition = {
       }),
     },
     "/auth/verify-email/{userId}/{tokenVerify}": {
-      post: {
+      get: {
         tags: ["Authentication"],
         summary: "Verify email",
         parameters: [
@@ -343,6 +361,18 @@ const swaggerDefinition = {
           404: { $ref: "#/components/responses/NotFound" },
         },
       },
+    },
+    "/auth/resend-verification": {
+      post: protectedOperation({
+        tags: ["Authentication"],
+        summary: "Resend the current user's email verification link",
+        responses: {
+          200: response("Verification email sent"),
+          401: { $ref: "#/components/responses/Unauthorized" },
+          409: response("Email already verified"),
+          429: response("Please wait before requesting another message"),
+        },
+      }),
     },
     "/auth/refreshToken": {
       post: {
@@ -443,6 +473,16 @@ const swaggerDefinition = {
             "application/json": {
               schema: { $ref: "#/components/schemas/ProfileUpdate" },
             },
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                properties: {
+                  first_name: { type: "string", minLength: 3, maxLength: 32 },
+                  last_name: { type: "string", minLength: 3, maxLength: 32 },
+                  image: { type: "string", format: "binary" },
+                },
+              },
+            },
           },
         },
         responses: {
@@ -480,9 +520,83 @@ const swaggerDefinition = {
       get: protectedOperation({
         tags: ["Admins"],
         summary: "List administrators",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+        ],
         responses: {
           200: response("Administrators returned"),
           401: { $ref: "#/components/responses/Unauthorized" },
+        },
+      }),
+    },
+    "/admins/products": {
+      get: protectedOperation({
+        tags: ["Admins"],
+        summary: "List products for administration",
+        description: "Returns active and inactive products. Set isActive to filter by status.",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+          { $ref: "#/components/parameters/search" },
+          { $ref: "#/components/parameters/category" },
+          { $ref: "#/components/parameters/isActive" },
+        ],
+        responses: { 200: response("Products returned"), 401: { $ref: "#/components/responses/Unauthorized" } },
+      }),
+    },
+    "/admins/categories": {
+      get: protectedOperation({
+        tags: ["Admins"],
+        summary: "List categories for administration",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+          { $ref: "#/components/parameters/isActive" },
+        ],
+        responses: { 200: response("Categories returned"), 401: { $ref: "#/components/responses/Unauthorized" } },
+      }),
+    },
+    "/admins/images/upload-auth": {
+      get: protectedOperation({
+        tags: ["Admins"],
+        summary: "Get temporary ImageKit upload credentials",
+        description: "Returns a short-lived upload signature for the authenticated administrator. The private key remains on the server.",
+        responses: {
+          200: response("Temporary upload credentials returned"),
+          401: { $ref: "#/components/responses/Unauthorized" },
+          403: { $ref: "#/components/responses/Forbidden" },
+          503: response("ImageKit is not configured"),
+        },
+      }),
+    },
+    "/admins/orders": {
+      get: protectedOperation({
+        tags: ["Admins"],
+        summary: "List orders for administration",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+          { $ref: "#/components/parameters/orderStatus" },
+        ],
+        responses: { 200: response("Orders returned"), 401: { $ref: "#/components/responses/Unauthorized" } },
+      }),
+    },
+    "/admins/orders/{orderId}/status": {
+      patch: protectedOperation({
+        tags: ["Admins"],
+        summary: "Update an order status",
+        parameters: [{ $ref: "#/components/parameters/orderId" }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/OrderStatusUpdate" } } },
+        },
+        responses: {
+          200: response("Order status updated"),
+          400: { $ref: "#/components/responses/BadRequest" },
+          401: { $ref: "#/components/responses/Unauthorized" },
+          404: { $ref: "#/components/responses/NotFound" },
+          409: response("Invalid order status transition"),
         },
       }),
     },
@@ -490,6 +604,10 @@ const swaggerDefinition = {
       get: protectedOperation({
         tags: ["Admins"],
         summary: "List users",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+        ],
         responses: {
           200: response("Users returned"),
           401: { $ref: "#/components/responses/Unauthorized" },
@@ -631,7 +749,7 @@ const swaggerDefinition = {
           required: true,
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/CategoryInput" },
+              schema: { $ref: "#/components/schemas/CategoryUpdate" },
             },
           },
         },
@@ -647,6 +765,7 @@ const swaggerDefinition = {
         parameters: [{ $ref: "#/components/parameters/cid" }],
         responses: {
           200: response("Category deleted"),
+          409: response("Category still has products"),
           401: { $ref: "#/components/responses/Unauthorized" },
           404: { $ref: "#/components/responses/NotFound" },
         },
@@ -754,7 +873,7 @@ const swaggerDefinition = {
           required: true,
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ProductInput" },
+              schema: { $ref: "#/components/schemas/ProductUpdate" },
             },
           },
         },
@@ -766,7 +885,7 @@ const swaggerDefinition = {
       }),
       delete: protectedOperation({
         tags: ["Products"],
-        summary: "Delete a product in a category",
+        summary: "Deactivate a product in a category",
         parameters: [
           {
             name: "categoryId",
@@ -821,11 +940,11 @@ const swaggerDefinition = {
         },
       }),
     },
-    "/products/{cid}": {
+    "/products/{productId}": {
       get: {
         tags: ["Products"],
         summary: "Get a product",
-        parameters: [{ $ref: "#/components/parameters/cid" }],
+        parameters: [{ $ref: "#/components/parameters/productId" }],
         responses: {
           200: response("Product returned"),
           404: { $ref: "#/components/responses/NotFound" },
@@ -834,12 +953,12 @@ const swaggerDefinition = {
       patch: protectedOperation({
         tags: ["Products"],
         summary: "Update a product",
-        parameters: [{ $ref: "#/components/parameters/cid" }],
+        parameters: [{ $ref: "#/components/parameters/productId" }],
         requestBody: {
           required: true,
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ProductInput" },
+              schema: { $ref: "#/components/schemas/ProductUpdate" },
             },
           },
         },
@@ -851,8 +970,8 @@ const swaggerDefinition = {
       }),
       delete: protectedOperation({
         tags: ["Products"],
-        summary: "Delete a product",
-        parameters: [{ $ref: "#/components/parameters/cid" }],
+        summary: "Deactivate a product",
+        parameters: [{ $ref: "#/components/parameters/productId" }],
         responses: {
           200: response("Product deleted"),
           401: { $ref: "#/components/responses/Unauthorized" },
@@ -925,6 +1044,10 @@ const swaggerDefinition = {
       get: protectedOperation({
         tags: ["Orders"],
         summary: "List the current user's orders",
+        parameters: [
+          { $ref: "#/components/parameters/page" },
+          { $ref: "#/components/parameters/limit" },
+        ],
         responses: {
           200: response("Orders returned"),
           401: { $ref: "#/components/responses/Unauthorized" },
@@ -959,6 +1082,7 @@ const swaggerDefinition = {
           201: response("Order created"),
           400: { $ref: "#/components/responses/BadRequest" },
           401: { $ref: "#/components/responses/Unauthorized" },
+          403: response("Email verification is required before checkout", { code: "EMAIL_NOT_VERIFIED" }),
           404: { $ref: "#/components/responses/NotFound" },
           409: response("Insufficient stock"),
         },
@@ -1001,7 +1125,7 @@ swaggerDefinition.components.parameters = {
   limit: {
     name: "limit",
     in: "query",
-    schema: { type: "integer", default: 3, minimum: 1 },
+    schema: { type: "integer", default: 12, minimum: 1, maximum: 100 },
   },
   search: { name: "search", in: "query", schema: { type: "string" } },
   category: { name: "category", in: "query", schema: { type: "string" } },
@@ -1016,6 +1140,20 @@ swaggerDefinition.components.parameters = {
     name: "fields",
     in: "query",
     schema: { type: "string", example: "name,price,stock" },
+  },
+  isActive: {
+    name: "isActive",
+    in: "query",
+    schema: { type: "boolean" },
+    description: "Optional active/inactive filter for administrator lists.",
+  },
+  orderStatus: {
+    name: "status",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],
+    },
   },
 };
 
@@ -1071,7 +1209,15 @@ Object.assign(swaggerDefinition.components.schemas, {
     required: ["name", "description"],
     properties: {
       name: { type: "string", minLength: 3, maxLength: 32 },
-      slug: { type: "string", minLength: 3, maxLength: 32 },
+      description: { type: "string" },
+      isActive: { type: "boolean" },
+    },
+  },
+  CategoryUpdate: {
+    type: "object",
+    minProperties: 1,
+    properties: {
+      name: { type: "string", minLength: 3, maxLength: 32 },
       description: { type: "string" },
       isActive: { type: "boolean" },
     },
@@ -1081,10 +1227,28 @@ Object.assign(swaggerDefinition.components.schemas, {
     required: ["name", "description", "price", "category", "stock"],
     properties: {
       name: { type: "string", minLength: 3, maxLength: 32 },
-      description: { type: "string" },
-      price: { type: "number" },
+      description: { type: "string", maxLength: 5000 },
+      price: { type: "number", minimum: 0 },
+      compareAtPrice: { type: "number", minimum: 0, nullable: true },
       category: { type: "string" },
-      stock: { type: "integer" },
+      images: { type: "array", maxItems: 8, items: { type: "string", format: "uri" } },
+      stock: { type: "integer", minimum: 0 },
+      sku: { type: "integer", minimum: 0, nullable: true },
+    },
+  },
+  ProductUpdate: {
+    type: "object",
+    minProperties: 1,
+    properties: {
+      name: { type: "string", minLength: 3, maxLength: 32 },
+      description: { type: "string", maxLength: 5000 },
+      price: { type: "number", minimum: 0 },
+      compareAtPrice: { type: "number", minimum: 0, nullable: true },
+      category: { type: "string" },
+      images: { type: "array", maxItems: 8, items: { type: "string", format: "uri" } },
+      stock: { type: "integer", minimum: 0 },
+      sku: { type: "integer", minimum: 0, nullable: true },
+      isActive: { type: "boolean" },
     },
   },
   CartItemInput: {
@@ -1109,6 +1273,16 @@ Object.assign(swaggerDefinition.components.schemas, {
         minLength: 10,
         maxLength: 300,
         example: "Menoufia, Egypt",
+      },
+    },
+  },
+  OrderStatusUpdate: {
+    type: "object",
+    required: ["orderStatus"],
+    properties: {
+      orderStatus: {
+        type: "string",
+        enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],
       },
     },
   },
