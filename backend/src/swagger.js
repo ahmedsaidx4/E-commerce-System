@@ -254,7 +254,7 @@ const swaggerDefinition = {
         tags: ["Authentication"],
         summary: "Register a user",
         description:
-          "Creates an account and sends an email verification message.",
+          "Creates and authenticates an account immediately, then sends an email verification message. Email verification is required before checkout, not before browsing or signing in.",
         requestBody: {
           required: true,
           content: {
@@ -279,7 +279,10 @@ const swaggerDefinition = {
           },
         },
         responses: {
-          201: response("Account created"),
+          201: {
+            description: "Account created and authenticated; email verification is still needed before checkout.",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } },
+          },
           400: { $ref: "#/components/responses/BadRequest" },
           409: response("Email already exists"),
         },
@@ -340,7 +343,7 @@ const swaggerDefinition = {
       }),
     },
     "/auth/verify-email/{userId}/{tokenVerify}": {
-      post: {
+      get: {
         tags: ["Authentication"],
         summary: "Verify email",
         parameters: [
@@ -358,6 +361,18 @@ const swaggerDefinition = {
           404: { $ref: "#/components/responses/NotFound" },
         },
       },
+    },
+    "/auth/resend-verification": {
+      post: protectedOperation({
+        tags: ["Authentication"],
+        summary: "Resend the current user's email verification link",
+        responses: {
+          200: response("Verification email sent"),
+          401: { $ref: "#/components/responses/Unauthorized" },
+          409: response("Email already verified"),
+          429: response("Please wait before requesting another message"),
+        },
+      }),
     },
     "/auth/refreshToken": {
       post: {
@@ -458,6 +473,16 @@ const swaggerDefinition = {
             "application/json": {
               schema: { $ref: "#/components/schemas/ProfileUpdate" },
             },
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                properties: {
+                  first_name: { type: "string", minLength: 3, maxLength: 32 },
+                  last_name: { type: "string", minLength: 3, maxLength: 32 },
+                  image: { type: "string", format: "binary" },
+                },
+              },
+            },
           },
         },
         responses: {
@@ -530,6 +555,19 @@ const swaggerDefinition = {
           { $ref: "#/components/parameters/isActive" },
         ],
         responses: { 200: response("Categories returned"), 401: { $ref: "#/components/responses/Unauthorized" } },
+      }),
+    },
+    "/admins/images/upload-auth": {
+      get: protectedOperation({
+        tags: ["Admins"],
+        summary: "Get temporary ImageKit upload credentials",
+        description: "Returns a short-lived upload signature for the authenticated administrator. The private key remains on the server.",
+        responses: {
+          200: response("Temporary upload credentials returned"),
+          401: { $ref: "#/components/responses/Unauthorized" },
+          403: { $ref: "#/components/responses/Forbidden" },
+          503: response("ImageKit is not configured"),
+        },
       }),
     },
     "/admins/orders": {
@@ -1044,6 +1082,7 @@ const swaggerDefinition = {
           201: response("Order created"),
           400: { $ref: "#/components/responses/BadRequest" },
           401: { $ref: "#/components/responses/Unauthorized" },
+          403: response("Email verification is required before checkout", { code: "EMAIL_NOT_VERIFIED" }),
           404: { $ref: "#/components/responses/NotFound" },
           409: response("Insufficient stock"),
         },

@@ -37,6 +37,10 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    emailVerificationLastSentAt: {
+      type: Date,
+      default: null,
+    },
     forgetPasswordTokenExpiresAt: {
       type: Date,
       default: null,

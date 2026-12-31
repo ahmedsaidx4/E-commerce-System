@@ -9,6 +9,11 @@ const validateEnv = (env = process.env) => {
   if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
     throw new appError("JWT_SECRET and JWT_REFRESH_SECRET must be different.", 500, "ERROR", "CONFIGURATION_ERROR");
   }
+  const hasImageKitPublicKey = Boolean(env.IMAGEKIT_PUBLIC_KEY);
+  const hasImageKitPrivateKey = Boolean(env.IMAGEKIT_PRIVATE_KEY);
+  if (hasImageKitPublicKey !== hasImageKitPrivateKey) {
+    throw new appError("IMAGEKIT_PUBLIC_KEY and IMAGEKIT_PRIVATE_KEY must be configured together.", 500, "ERROR", "CONFIGURATION_ERROR");
+  }
   const port = Number(env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new appError("PORT must be an integer between 1 and 65535.", 500, "ERROR", "CONFIGURATION_ERROR");

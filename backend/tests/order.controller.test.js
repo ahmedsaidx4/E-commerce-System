@@ -14,11 +14,13 @@ jest.mock("../src/Modules/Products/product.model", () => ({
   findById: jest.fn(),
   updateOne: jest.fn(),
 }));
+jest.mock("../src/Modules/User/user.model", () => ({ findById: jest.fn() }));
 
 const mongoose = require("mongoose");
 const Order = require("../src/Modules/Orders/order.model");
 const Cart = require("../src/Modules/Cart/cart.model");
 const Product = require("../src/Modules/Products/product.model");
+const User = require("../src/Modules/User/user.model");
 const controller = require("../src/Modules/Orders/order.controller");
 const invoke = require("./helpers/invoke");
 
@@ -33,6 +35,7 @@ describe("order API controller", () => {
     process.env.SHIPPING_RATE = "0.1";
     process.env.TAX_AMOUNT = "20";
     process.env.CURRENCY = "EGP";
+    User.findById.mockReturnValue({ select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue({ emailVerificationStatus: true }) }) });
   });
 
   test("scopes single-order lookup to the authenticated user", async () => {
@@ -94,6 +97,15 @@ describe("order API controller", () => {
     expect(Order.create).not.toHaveBeenCalled();
     expect(Cart.deleteOne).not.toHaveBeenCalled();
     expect(session.endSession).toHaveBeenCalled();
+  });
+
+  test("blocks checkout before starting a transaction when email is not verified", async () => {
+    User.findById.mockReturnValue({ select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue({ emailVerificationStatus: false }) }) });
+
+    await expect(invoke(controller.checkout, {
+      user: { id: "u1" }, body: { shippingAddress: "123 Example Street" },
+    })).rejects.toMatchObject({ statusCode: 403, code: "EMAIL_NOT_VERIFIED" });
+    expect(mongoose.startSession).not.toHaveBeenCalled();
   });
 
   test("cancelling an order restores inventory and terminal states cannot move", async () => {

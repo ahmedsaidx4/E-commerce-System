@@ -1,7 +1,6 @@
 const nodemailer = require("nodemailer");
 const jwt = require("jsonwebtoken");
 
-const getApiUrl = () => process.env.API_URL || "http://localhost:3000";
 const getClientUrl = () => process.env.CLIENT_URL || "http://localhost:5173";
 
 const sendEmailVerification = async (user) => {
@@ -14,8 +13,10 @@ const sendEmailVerification = async (user) => {
     { expiresIn: "10m" },
   );
   user.emailVerificationTokenExpiresAt = expiresAt;
+  user.emailVerificationLastSentAt = new Date();
   await user.save();
-  const link = `${getApiUrl()}/api/v1/auth/verify-email/${user._id}/${tokenVerfiy}`;
+  const clientUrl = getClientUrl().split(",")[0].trim();
+  const link = `${clientUrl}/verify-email/${user._id}/${tokenVerfiy}`;
   const nodemailerOptions = {
     from: process.env.USER_MAIL,
     to: user.email,

@@ -16,6 +16,10 @@ router
   .get(verifyToken, allowTo(roleState.Admin), controller.getAllCategories);
 
 router
+  .route("/images/upload-auth")
+  .get(verifyToken, allowTo(roleState.Admin), controller.getImageKitUploadAuth);
+
+router
   .route("/orders")
   .get(verifyToken, allowTo(roleState.Admin), controller.getAllOrders);
 router

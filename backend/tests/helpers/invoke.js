@@ -10,6 +10,14 @@ const invoke = (handler, req = {}) =>
         resolve({ statusCode: this.statusCode, body });
         return this;
       },
+      cookie(name, value, options) {
+        this.cookieValue = { name, value, options };
+        return this;
+      },
+      clearCookie(name, options) {
+        this.clearedCookie = { name, options };
+        return this;
+      },
     };
     const next = (error) => (error ? reject(error) : resolve({ statusCode: res.statusCode }));
     try {

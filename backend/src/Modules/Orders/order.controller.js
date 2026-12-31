@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Order = require("./order.model");
 const Cart = require("../Cart/cart.model");
 const Product = require("../Products/product.model");
+const User = require("../User/user.model");
 const asyncWrapper = require("../../Middleware/errorHandler");
 const appError = require("../../utils/appError");
 const { parsePagination, sendPaged } = require("../../utils/pagination");
@@ -36,6 +37,11 @@ const getSingleOrders = asyncWrapper(async (req, res, next) => {
 });
 
 const checkout = asyncWrapper(async (req, res) => {
+  const user = await User.findById(req.user.id).select("emailVerificationStatus").lean();
+  if (!user) throw new appError("User not found.", 404, "FAIL");
+  if (!user.emailVerificationStatus) {
+    throw new appError("Verify your email before placing an order.", 403, "FAIL", "EMAIL_NOT_VERIFIED");
+  }
   const session = await mongoose.startSession();
   let createdOrder;
   try {

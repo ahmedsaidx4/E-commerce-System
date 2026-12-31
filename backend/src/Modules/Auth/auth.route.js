@@ -22,6 +22,7 @@ router.route("/logout").post(controller.logout);
 router.route("/logout-all").post(verifyToken, controller.logoutAll);
 
 router.route("/verify-email/:userId/:tokenVerify").get(controller.confirmEmail);
+router.route("/resend-verification").post(verifyToken, controller.resendEmailVerification);
 router
   .route("/reset-password/:userId/:token")
   .post(validate(resetPasswordSchema), controller.resetPassword);

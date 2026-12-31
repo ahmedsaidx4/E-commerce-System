@@ -16,12 +16,15 @@ const verifyToken = async (req, res, next) => {
     return next(new appError("Invalid or expired access token.", 401, "ERROR"));
   }
 
-  const user = await User.findById(decoded.id).select("email role accountStatus");
+  const user = await User.findById(decoded.id).select("email role accountStatus password_changedAt");
   if (!user) {
     return next(new appError("User not found.", 401, "ERROR"));
   }
   if (user.accountStatus !== "Active") {
     return next(new appError("Account is inactive.", 403, "ERROR"));
+  }
+  if (user.password_changedAt && decoded.iat < Math.floor(new Date(user.password_changedAt).getTime() / 1000)) {
+    return next(new appError("Password changed. Please log in again.", 401, "ERROR"));
   }
 
   req.user = {
